@@ -1,0 +1,50 @@
+name: IPAFixer
+
+options:
+  bundleIdPrefix: com.mingzi
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGN_STYLE: Manual
+
+targets:
+  IPAFixer:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+        excludes:
+          - "*.h"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mingzi.ipafixer
+        PRODUCT_NAME: IPAFixer
+        INFOPLIST_FILE: Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/IPAFixer-Bridging-Header.h
+        OTHER_LDFLAGS: "$(inherited) -lz"
+        GENERATE_INFOPLIST_FILE: "NO"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_BITCODE: "NO"
+        GCC_C_LANGUAGE_STANDARD: c99
+        CLANG_ENABLE_MODULES: "YES"
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
+        SWIFT_COMPILATION_MODE: wholemodule
+
+schemes:
+  IPAFixer:
+    build:
+      targets:
+        IPAFixer: all
+    run:
+      config: Release
+    archive:
+      config: Release
