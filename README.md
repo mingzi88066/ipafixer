@@ -73,6 +73,9 @@ python3 ipafixer.py -i DmIOS.ipa -o DmIOS-17.ipa
 # 只看分析结果，不写文件
 python3 ipafixer.py -i DmIOS.ipa --dry-run
 
+# 直接把崩溃日志喂进去，自动读缺失符号（.ips / .txt 都行，- 表示 stdin）
+python3 ipafixer.py -i DmIOS.ipa -o DmIOS-17.ipa --from-crash DmIOS-2026-12-03-235349.txt
+
 # 目标更低（例如 iPhone 7 之类的 15.x 设备）
 python3 ipafixer.py -i app.ipa -o app-15.ipa --minos 15.0
 
@@ -83,6 +86,12 @@ python3 ipafixer.py -i app.ipa --weak-symbol GlassEffect --weak-symbol NSGlass
 python3 ipafixer.py -i app.ipa --sign codesign
 ```
 
+`fix.sh` 只是 `python3 ipafixer.py` 的壳，仓库里拉下来没有执行位：
+
+```bash
+sh fix.sh -i DmIOS.ipa -o DmIOS-17.ipa
+```
+
 ### 参数
 
 | 参数 | 说明 |
@@ -91,6 +100,7 @@ python3 ipafixer.py -i app.ipa --sign codesign
 | `-o, --output` | 输出路径，默认 `<原名>-fixed.ipa` |
 | `--minos` | 目标最低系统版本，默认 `17.0` |
 | `--weak-symbol PATTERN` | 追加要弱化的符号子串，可重复；默认已含 `MTL4` |
+| `--from-crash FILE` | 从 `.ips` / 崩溃日志里自动提取 `Symbol not found` 的符号 |
 | `--no-default-weak` | 去掉默认的 `MTL4` 规则，只用自己给的 |
 | `--sign auto\|none\|ldid\|codesign` | 重签方式，默认 `auto`（优先 ldid，其次 codesign） |
 | `--dry-run` | 只分析，不落盘 |
