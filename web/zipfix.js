@@ -143,7 +143,8 @@ export async function patchIpa(file, { minos, patterns, onProgress }) {
   const parts = [];
   const cdParts = [];
   const logs = [];
-  const stats = { files: 0, minos: 0, weak: 0, skipped: 0 };
+  const stats = { files: 0, minos: 0, weak: 0, skipped: 0, weaks: [] };
+  const weakSeen = new Set();
   let offset = 0;
 
   for (let i = 0; i < entries.length; i++) {
@@ -179,6 +180,9 @@ export async function patchIpa(file, { minos, patterns, onProgress }) {
             stats.files += 1;
             if (res.minosChanged) stats.minos += 1;
             stats.weak += res.weak.length;
+            for (const n of res.weak) {
+              if (!weakSeen.has(n)) { weakSeen.add(n); stats.weaks.push(n); }
+            }
             logs.push(`== ${e.name}`);
             for (const n of res.notes) logs.push("   " + n);
           } else if (res.notes.length) {

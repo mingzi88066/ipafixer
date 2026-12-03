@@ -80,7 +80,17 @@ CHAINED_IMPORT = 1
 CHAINED_IMPORT_ADDEND = 2
 CHAINED_IMPORT_ADDEND64 = 3
 
-DEFAULT_SYMBOL_PATTERNS = ("MTL4",)
+# 常开：iOS 18/26 才有的 API 家族。符号存在时弱导入不影响行为，
+# 不存在时把 dyld 的 abort 变成「继续往下跑」。
+DEFAULT_SYMBOL_PATTERNS = ("MTL4", "os_sync_")
+
+
+def match_symbol(name, patterns):
+    """patterns 含 "*" 表示全部未定义符号都弱化（宽松模式）。"""
+    for p in patterns:
+        if p == "*" or p in name:
+            return True
+    return False
 
 
 class FixError(Exception):
@@ -289,7 +299,7 @@ class Slice:
                     name = _cstr(pool, name_off)
                 except FixError:
                     continue
-                if not any(p in name for p in patterns):
+                if not match_symbol(name, patterns):
                     continue
                 if weak:
                     hits.append((name, "已弱导入"))
@@ -346,7 +356,7 @@ class Slice:
                 if end < 0:
                     break
                 name = data[start + i + 1:end].decode("utf-8", "replace")
-                if any(p in name for p in patterns):
+                if match_symbol(name, patterns):
                     if not (imm & BIND_SYMBOL_FLAGS_WEAK_IMPORT):
                         data[start + i] = b | BIND_SYMBOL_FLAGS_WEAK_IMPORT
                         hits.append(name)
@@ -394,7 +404,7 @@ class Slice:
                     name = _cstr(self.data, str_base + n_strx)
                 except FixError:
                     continue
-                if not any(p in name for p in patterns):
+                if not match_symbol(name, patterns):
                     continue
                 if n_desc & N_WEAK_REF:
                     continue
@@ -605,9 +615,12 @@ def fix_ipa(args):
     if not os.path.isfile(ipa):
         raise FixError("找不到输入文件: %s" % ipa)
     target = parse_version(args.minos)
-    patterns = list(args.weak_symbol) if args.weak_symbol else []
-    if not args.no_default_weak and not patterns:
-        patterns = list(DEFAULT_SYMBOL_PATTERNS)
+    patterns = []
+    if not args.no_default_weak:
+        patterns.extend(DEFAULT_SYMBOL_PATTERNS)
+    patterns.extend(args.weak_symbol or [])
+    if args.weak_all:
+        patterns = ["*"]
     if args.from_crash:
         found, built = patterns_from_crash(args.from_crash)
         for s in found:
@@ -750,6 +763,8 @@ def main(argv=None):
     p.add_argument("-i", "--ipa", required=True, help="输入 .ipa")
     p.add_argument("-o", "--output", help="输出 .ipa（默认 <name>-fixed.ipa）")
     p.add_argument("--minos", default="17.0", help="目标最低系统版本，默认 17.0")
+    p.add_argument("--weak-all", action="store_true",
+                   help="宽松模式：弱化全部未定义符号；此时忽略 --weak-symbol")
     p.add_argument("--weak-symbol", action="append", metavar="PATTERN",
                    help="额外要弱化的符号子串，可多次使用；默认 MTL4")
     p.add_argument("--from-crash", metavar="FILE",

@@ -17,6 +17,7 @@ SYMS = [
     "_OBJC_CLASS_$_MTL4LibraryDescriptor",
     "_OBJC_CLASS_$_NSString",
     "_MTL4CommandQueue",
+    "_os_sync_wait_on_address",
 ]
 
 

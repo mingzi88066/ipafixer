@@ -15,6 +15,7 @@
     --accent: #4c8dff;
     --ok: #3ddc84;
     --warn: #ffb020;
+    --bad: #ff5d5d;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -30,20 +31,29 @@
     padding: 18px; margin-bottom: 14px;
   }
   .drop {
-    display: flex; flex-direction: column; align-items: center; gap: 10px;
-    border: 1.5px dashed #2c353f; border-radius: 14px; padding: 28px 16px;
-    border-color: #2c353f; cursor: pointer; text-align: center;
+    position: relative; display: flex; flex-direction: column; align-items: center;
+    gap: 8px; border: 1.5px dashed #2c353f; border-radius: 14px;
+    padding: 22px 16px; cursor: pointer; text-align: center;
   }
+  .drop + .drop { margin-top: 12px; padding: 16px; }
   .drop.on { border-color: var(--accent); background: rgba(76,141,255,.06); }
+  .drop.done { border-style: solid; border-color: #2f4a33; background: rgba(61,220,132,.05); }
   .drop b { font-size: 17px; }
+  .drop.mini b { font-size: 15px; font-weight: 500; }
   .drop span { color: var(--dim); font-size: 13px; }
-  input[type=file] { display: none; }
+  /* iOS Safari 必须让 input 自身可点击命中，不能用 display:none + JS click() */
+  input[type=file] {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: 0; cursor: pointer; font-size: 0;
+  }
   .row { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
   label { color: var(--dim); font-size: 14px; }
-  select, input[type=text] {
-    flex: 1; background: #0f1317; color: var(--fg); border: 1px solid var(--line);
+  select, textarea {
+    flex: 1; width: 100%; background: #0f1317; color: var(--fg); border: 1px solid var(--line);
     border-radius: 10px; padding: 10px 12px; font-size: 15px; appearance: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
+  textarea { margin-top: 8px; resize: vertical; line-height: 1.5; }
   button {
     width: 100%; margin-top: 16px; padding: 15px; border: 0; border-radius: 12px;
     background: var(--accent); color: #fff; font-size: 17px; font-weight: 600;
@@ -61,22 +71,33 @@
   .hint { color: var(--dim); font-size: 13px; margin-top: 14px; }
   .ok { color: var(--ok); }
   .warn { color: var(--warn); }
+  .bad { color: var(--bad); }
   .hide { display: none; }
   .tag { display: inline-block; font-size: 12px; color: var(--dim); border: 1px solid var(--line);
          border-radius: 6px; padding: 1px 6px; margin-right: 6px; }
+  .chk { display: flex; gap: 9px; align-items: flex-start; margin-top: 14px; font-size: 13.5px;
+         color: var(--dim); line-height: 1.45; }
+  .chk input { margin: 2px 0 0; width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
 </style>
 </head>
 <body>
   <h1>IPA Fixer</h1>
-  <div class="sub">把「为 iOS 26 构建、在 17 上 dyld 直接 abort」的包降级到可启动：<br>
-    降 <code>minos</code> + 把缺失符号改成弱导入。全部在本地完成，不上传。</div>
+  <div class="sub">把「为 iOS 26 构建、在 17 上 dyld 直接 abort」的包降到可启动：降 <code>minos</code> +
+    把系统里不存在的符号改成弱导入。<br>全部在本地完成，文件不上传。</div>
 
   <div class="card">
     <label class="drop" id="drop">
       <b>选择 .ipa 文件</b>
       <span>点这里，或把文件拖进来</span>
-      <input type="file" id="file" accept=".ipa,application/octet-stream,application/zip">
+      <input type="file" id="file">
       <span id="picked" class="hide"></span>
+    </label>
+
+    <label class="drop mini" id="dropIps">
+      <b>选择崩溃日志（.ips / .txt，建议）</b>
+      <span>自动读出缺失符号和目标系统版本</span>
+      <input type="file" id="ips">
+      <span id="ipsPicked" class="hide"></span>
     </label>
 
     <div class="row">
@@ -88,10 +109,16 @@
         <option value="14.0">iOS 14.0</option>
       </select>
     </div>
-    <div class="row">
-      <label for="extra">额外符号</label>
-      <input type="text" id="extra" placeholder="可留空，默认处理 MTL4；多个用逗号分隔">
+
+    <div class="row" style="display:block">
+      <label for="extra">要弱化的符号（每行一个，可留空）</label>
+      <textarea id="extra" rows="3" placeholder="默认已含 MTL4 / os_sync_&#10;崩溃日志里的 “Symbol not found” 会自动填到这里"></textarea>
     </div>
+
+    <label class="chk">
+      <input type="checkbox" id="allWeak">
+      <span>宽松模式：弱化<b>全部</b>未定义符号。只在逐个试符号试烦了时用，可能让 App 起得来但功能残缺。</span>
+    </label>
 
     <button id="go" disabled>开始修复</button>
     <button id="save" class="ghost hide">下载修复后的 IPA</button>
@@ -104,19 +131,27 @@
   </div>
 
   <div class="hint">
-    <span class="tag">签名</span>本工具只改二进制，不签名。装到越狱设备请用 TrollStore / AppSync / ldid 重签；
-    未签名包直接装会被 AMFI 拒绝。需要签名版就用仓库里的 Python 版在 Mac 上跑 <code>--sign codesign</code>。
+    <span class="tag">签名</span>本工具只改二进制，不签名。越狱机用 TrollStore / AppSync / ldid 重签后再装；
+    未签名包直接装会被 AMFI 拒绝。<br><br>
+    <span class="tag">多轮</span>每次闪退都会暴露下一个缺失符号：把新的 .ips 丢进第二个框，用它再修一遍刚下载的包即可。
   </div>
 
 <script type="module">
 import { patchIpa } from "./zipfix.js";
 import { parseVersion } from "./macho.js";
+import { parseCrash, majorVersion } from "./crash.js";
 
 const $ = (id) => document.getElementById(id);
 const drop = $("drop"), fileInput = $("file"), go = $("go"), save = $("save");
+const dropIps = $("dropIps"), ipsInput = $("ips");
 const bar = $("bar"), barWrap = $("barWrap"), logEl = $("log"), logCard = $("logCard");
-const state = $("state"), picked = $("picked");
+const state = $("state"), picked = $("picked"), ipsPicked = $("ipsPicked");
+const extraEl = $("extra"), minosEl = $("minos"), allWeakEl = $("allWeak");
 let currentFile = null, resultUrl = null;
+
+// 默认弱化：iOS 18/26 才有的 API 家族。符号本来就存在时弱导入不影响行为，
+// 不存在时把 dyld 的 abort 变成「可以继续往下跑」，所以常开不会有害。
+const PRESETS = ["MTL4", "os_sync_"];
 
 function human(n) {
   if (n > 1048576) return (n / 1048576).toFixed(1) + " MB";
@@ -130,20 +165,46 @@ function pick(f) {
   currentFile = f;
   picked.textContent = `${f.name} · ${human(f.size)}`;
   picked.classList.remove("hide");
+  drop.classList.add("done");
   go.disabled = false;
   state.textContent = "已选择，点「开始修复」。";
   save.classList.add("hide");
 }
 
-drop.addEventListener("click", () => fileInput.click());
+async function pickIps(f) {
+  if (!f) return;
+  const text = await f.text();
+  const { syms, running, built } = parseCrash(text);
+  ipsPicked.textContent = `${f.name} · 缺失符号 ${syms.length} 个` +
+    (running ? ` · 设备 iOS ${running}` : "");
+  ipsPicked.classList.remove("hide");
+  dropIps.classList.add("done");
+
+  if (syms.length) {
+    const have = new Set(extraEl.value.split(/[\s,]+/).filter(Boolean));
+    for (const s of syms) have.add(s);
+    extraEl.value = [...have].join("\n");
+  }
+  const major = running ? majorVersion(running) : null;
+  if (major) {
+    const opt = [...minosEl.options].find((o) => o.value === major);
+    if (opt) minosEl.value = opt.value;
+  }
+  state.innerHTML = syms.length
+    ? `日志解析完成：<b>${syms.length}</b> 个缺失符号已填入下方` +
+      (built ? `（该包原本为 iOS ${built} 构建）` : "")
+    : `<span class="warn">日志里没找到 “Symbol not found”</span>，可能不是启动期符号问题。`;
+}
+
 fileInput.addEventListener("change", (e) => pick(e.target.files[0]));
-["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => {
-  e.preventDefault(); drop.classList.add("on");
-}));
-["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => {
-  e.preventDefault(); drop.classList.remove("on");
-}));
+ipsInput.addEventListener("change", (e) => pickIps(e.target.files[0]));
+
+[["dragenter", "dragover", (el, e) => { e.preventDefault(); el.classList.add("on"); }],
+ ["dragleave", "drop", (el, e) => { e.preventDefault(); el.classList.remove("on"); }]]
+  .forEach(([a, b, fn]) => [drop, dropIps].forEach((el) => [a, b].forEach((ev) => el.addEventListener(ev, (e) => fn(el, e)))));
+
 drop.addEventListener("drop", (e) => pick(e.dataTransfer.files[0]));
+dropIps.addEventListener("drop", (e) => pickIps(e.dataTransfer.files[0]));
 
 function log(line) {
   logCard.classList.remove("hide");
@@ -160,9 +221,9 @@ go.addEventListener("click", async () => {
   bar.style.width = "0%";
   state.textContent = "解析 zip 结构…";
 
-  const extra = $("extra").value.split(",").map((s) => s.trim()).filter(Boolean);
-  const patterns = ["MTL4", ...extra];
-  const minos = parseVersion($("minos").value);
+  const manual = extraEl.value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+  let patterns = [...new Set([...(allWeakEl.checked ? ["*"] : []), ...PRESETS, ...manual])];
+  const minos = parseVersion(minosEl.value);
 
   try {
     const t0 = performance.now();
@@ -176,21 +237,26 @@ go.addEventListener("click", async () => {
     for (const l of logs) log(l);
     if (resultUrl) URL.revokeObjectURL(resultUrl);
     resultUrl = URL.createObjectURL(blob);
-    const name = currentFile.name.replace(/\.ipa$/i, "") + "-fixed.ipa";
+    const name = currentFile.name.replace(/\.ipa$/i, "").replace(/-fixed$/i, "") + "-fixed.ipa";
     save.dataset.name = name;
     save.classList.remove("hide");
     save.disabled = false;
     bar.style.width = "100%";
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     if (stats.files === 0) {
-      state.innerHTML = `<span class="warn">没找到需要修改的二进制</span>（${secs}s）。这个包可能本来就不是高版本 SDK 编译的。`;
+      state.innerHTML = `<span class="warn">没找到需要修改的二进制</span>（${secs}s）。` +
+        `这个包可能已经修过，或本来就不是高版本 SDK 编译的。`;
     } else {
+      const ws = stats.weaks && stats.weaks.length
+        ? `<br>弱化：<span class="ok">${stats.weaks.slice(0, 8).join("、")}</span>` +
+          (stats.weaks.length > 8 ? ` 等 ${stats.weaks.length} 个` : "")
+        : "";
       state.innerHTML = `<span class="ok">完成</span>：${stats.files} 个二进制，${stats.minos} 处 minos，` +
-        `${stats.weak} 个符号弱化 · ${secs}s · 输出 ${human(blob.size)}`;
+        `${stats.weak} 个符号 · ${secs}s · 输出 ${human(blob.size)}${ws}`;
     }
     log(`\n输出大小 ${human(blob.size)}，用时 ${secs}s`);
   } catch (err) {
-    state.innerHTML = `<span class="warn">失败</span>：${err.message}`;
+    state.innerHTML = `<span class="bad">失败</span>：${err.message}`;
     log("!! " + (err.stack || err.message));
   } finally {
     go.disabled = false;

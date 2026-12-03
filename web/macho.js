@@ -21,6 +21,14 @@ const BIND_SYMBOL_FLAGS_WEAK_IMPORT = 0x01;
 
 const TD = new TextDecoder();
 
+// patterns 里出现 "*" 表示全部未定义符号都弱化（宽松模式）
+function matches(patterns, name) {
+  for (const p of patterns) {
+    if (p === "*" || name.includes(p)) return true;
+  }
+  return false;
+}
+
 export function isMachO(bytes) {
   if (bytes.length < 8) return false;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -176,7 +184,7 @@ class Slice {
           }
           if (nameOff >= pool.length) continue;
           const name = cstr(pool, nameOff);
-          if (!patterns.some((p) => name.includes(p))) continue;
+          if (!matches(patterns, name)) continue;
           if (weak) {
             hits.push([name, "已弱导入"]);
             continue;
@@ -189,7 +197,7 @@ class Slice {
           nameOff = (v >>> 9) & 0x7fffff;
           if (nameOff >= pool.length) continue;
           const name = cstr(pool, nameOff);
-          if (!patterns.some((p) => name.includes(p))) continue;
+          if (!matches(patterns, name)) continue;
           if (weak) {
             hits.push([name, "已弱导入"]);
             continue;
@@ -234,7 +242,7 @@ class Slice {
         const end = b.indexOf(0, start + i + 1);
         if (end < 0 || end >= start + size) break;
         const name = TD.decode(b.subarray(start + i + 1, end));
-        if (patterns.some((p) => name.includes(p)) &&
+        if (matches(patterns, name) &&
             !(imm & BIND_SYMBOL_FLAGS_WEAK_IMPORT)) {
           b[start + i] |= BIND_SYMBOL_FLAGS_WEAK_IMPORT;
           if (!changed.includes(name)) {
@@ -275,7 +283,7 @@ class Slice {
         if ((nType & N_TYPE) !== N_UNDF || !(nType & N_EXT)) continue;
         if (!nStrx || nStrx >= strsize) continue;
         const name = cstr(this.bytes, this.base + stroff + nStrx, this.base + stroff + strsize);
-        if (!patterns.some((p) => name.includes(p))) continue;
+        if (!matches(patterns, name)) continue;
         if (nDesc & N_WEAK_REF) continue;
         nDesc |= N_WEAK_REF;
         this.dv.setUint16(entry + 6, nDesc, true);
