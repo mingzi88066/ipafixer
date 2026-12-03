@@ -82,7 +82,7 @@ CHAINED_IMPORT_ADDEND64 = 3
 
 # 常开：iOS 18/26 才有的 API 家族。符号存在时弱导入不影响行为，
 # 不存在时把 dyld 的 abort 变成「继续往下跑」。
-DEFAULT_SYMBOL_PATTERNS = ("MTL4", "os_sync_")
+DEFAULT_SYMBOL_PATTERNS = ("MTL", "os_sync_", "GlassEffect")
 
 
 def match_symbol(name, patterns):
@@ -766,11 +766,11 @@ def main(argv=None):
     p.add_argument("--weak-all", action="store_true",
                    help="宽松模式：弱化全部未定义符号；此时忽略 --weak-symbol")
     p.add_argument("--weak-symbol", action="append", metavar="PATTERN",
-                   help="额外要弱化的符号子串，可多次使用；默认 MTL4")
+                   help="额外要弱化的符号子串，可多次使用；默认 MTL / os_sync_ / GlassEffect")
     p.add_argument("--from-crash", metavar="FILE",
                    help="直接从 .ips/崩溃日志读取缺失符号（- 表示 stdin）")
     p.add_argument("--no-default-weak", action="store_true",
-                   help="不使用默认 MTL4 规则")
+                   help="不使用默认符号规则")
     p.add_argument("--sign", choices=["auto", "none", "ldid", "codesign"], default="auto",
                    help="重签方式，默认 auto（优先 ldid，其次 codesign）")
     p.add_argument("--dry-run", action="store_true", help="只分析不写文件")

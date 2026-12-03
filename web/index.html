@@ -112,12 +112,13 @@
 
     <div class="row" style="display:block">
       <label for="extra">要弱化的符号（每行一个，可留空）</label>
-      <textarea id="extra" rows="3" placeholder="默认已含 MTL4 / os_sync_&#10;崩溃日志里的 “Symbol not found” 会自动填到这里"></textarea>
+      <textarea id="extra" rows="3" placeholder="默认已含 MTL / os_sync_ / GlassEffect&#10;崩溃日志里的 “Symbol not found” 会自动填到这里"></textarea>
     </div>
 
     <label class="chk">
-      <input type="checkbox" id="allWeak">
-      <span>宽松模式：弱化<b>全部</b>未定义符号。只在逐个试符号试烦了时用，可能让 App 起得来但功能残缺。</span>
+      <input type="checkbox" id="allWeak" checked>
+      <span>宽松模式（<b>默认开</b>）：把<b>全部</b>未定义符号都弱化。符号在系统里存在时不影响任何行为，
+      缺失的那些则从「dyld 直接 abort」变成「放行」——一次排完，不用逐个试。</span>
     </label>
 
     <button id="go" disabled>开始修复</button>
@@ -151,7 +152,9 @@ let currentFile = null, resultUrl = null;
 
 // 默认弱化：iOS 18/26 才有的 API 家族。符号本来就存在时弱导入不影响行为，
 // 不存在时把 dyld 的 abort 变成「可以继续往下跑」，所以常开不会有害。
-const PRESETS = ["MTL4", "os_sync_"];
+// "MTL" 覆盖整族 Metal（MTL4*、MTLResidencySet* …）；符号本来就存在时弱导入
+// 不改变任何行为，只有系统里没有的那些从「dd 启动 abort」变成「放行」。
+const PRESETS = ["MTL", "os_sync_", "GlassEffect"];
 
 function human(n) {
   if (n > 1048576) return (n / 1048576).toFixed(1) + " MB";

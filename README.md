@@ -23,8 +23,9 @@
 | 1 | `minos` 降到目标版本（默认 17.0） | `LC_BUILD_VERSION`，以及旧的 `LC_VERSION_MIN_IPHONEOS` |
 | 2 | 把目标符号从硬导入改成弱导入 | `LC_DYLD_CHAINED_FIXUPS` 的 imports 表（bit 8 / bit 16）、`LC_DYLD_INFO(_ONLY)` 的 bind opcode flag、`LC_SYMTAB` 的 `n_desc` `N_WEAK_REF` |
 
-默认弱化名字里含 `MTL4`、`os_sync_` 的导入（这两族是 iOS 18/26 才加的 API），
-可以用 `--weak-symbol` 追加，或用 `--weak-all` 一次性弱化全部未定义符号。
+默认弱化名字里含 `MTL`、`os_sync_`、`GlassEffect` 的导入（这几族是 iOS 18/26 才加的 API，
+其中 Metal 4 的类名并不都带 `MTL4` 前缀，比如 `MTLResidencySetDescriptor`，所以按 `MTL` 整族匹配）。
+网页版的「宽松模式」默认开启，等于一次性弱化全部未定义符号。
 
 ## 为什么两个都要改
 
@@ -57,7 +58,8 @@ iPhone 用 Safari 打开，选 IPA →（可选）再选崩溃日志 → 点「�
 | 第 2 轮 | 只剩 `Symbol not found: _os_sync_wait_on_address` | 版本这关已经过了，说明第 1 步生效 |
 
 把新日志丢回工具再跑一遍即可（修原包或修上一步的产物都行，已降过的 minos 会自动跳过）。
-不想一轮一轮来，就直接勾「宽松模式」/ 传 `--weak-all`，一次性放过全部缺失符号 —— 符号在系统里存在时弱导入不影响行为，不存在时至少不再阻断启动。
+不想一轮一轮来，就勾「宽松模式」（网页版默认已勾）/ 传 `--weak-all`，一次性放过全部缺失符号 ——
+符号在系统里存在时弱导入不影响行为，不存在时至少不再阻断启动。这是把 N 轮压成 1 轮的唯一办法。
 
 ### 命令行版（可签名）
 
