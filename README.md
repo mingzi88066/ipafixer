@@ -36,6 +36,16 @@ dyld 是分两步判死的：
 
 ## 用法
 
+### 在线版（不用装东西）
+
+<https://a1f2c3039289e113e.app.workbuddy.host/?sharecode=35ANZJEQ5F>
+
+iPhone 用 Safari 打开，选 IPA → 点「开始修复」→ 下载 `xxx-fixed.ipa`。全程在浏览器本地跑，文件不上传（流式重打包，只解压真正要改的 Mach-O）。
+
+注意：网页版**不签名**。装到越狱设备用 TrollStore / AppSync Unified，否则会被 AMFI 拒。需要带签名的包，用下面的 Python 版在 Mac 上跑 `--sign codesign`。
+
+### 命令行版（可签名）
+
 零依赖，只要 Python 3.8+：
 
 ```bash
@@ -91,6 +101,8 @@ python3 ipafixer.py -i app.ipa --sign codesign
 ```bash
 sh fix.sh -i DmIOS.ipa -o DmIOS-17.ipa
 ```
+
+macOS 上更省事：双击 `fix.command`，选 IPA，自动修复 + `codesign` ad-hoc 重签，输出到同目录。
 
 ### 参数
 

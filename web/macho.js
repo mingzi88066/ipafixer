@@ -19,6 +19,8 @@ const N_EXT = 0x01;
 
 const BIND_SYMBOL_FLAGS_WEAK_IMPORT = 0x01;
 
+const TD = new TextDecoder();
+
 export function isMachO(bytes) {
   if (bytes.length < 8) return false;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -41,7 +43,7 @@ function cstr(bytes, off, limit) {
   let end = off;
   const stop = Math.min(limit ?? bytes.length, bytes.length);
   while (end < stop && bytes[end] !== 0) end++;
-  return new TextDecoder().decode(bytes.subarray(off, end));
+  return TD.decode(bytes.subarray(off, end));
 }
 
 function uleb(bytes, off) {
@@ -231,7 +233,7 @@ class Slice {
       } else if (op === 0x40) {
         const end = b.indexOf(0, start + i + 1);
         if (end < 0 || end >= start + size) break;
-        const name = new TextDecoder().decode(b.subarray(start + i + 1, end));
+        const name = TD.decode(b.subarray(start + i + 1, end));
         if (patterns.some((p) => name.includes(p)) &&
             !(imm & BIND_SYMBOL_FLAGS_WEAK_IMPORT)) {
           b[start + i] |= BIND_SYMBOL_FLAGS_WEAK_IMPORT;
