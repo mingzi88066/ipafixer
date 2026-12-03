@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import stat
 import struct
@@ -582,6 +583,22 @@ def sign_app(app_dir, mode, log):
 
 # ---------------------------------------------------------------- 主流程
 
+def patterns_from_crash(path):
+    """从 .ips / 崩溃日志里抽 Symbol not found 的符号名。"""
+    if path == "-":
+        text = sys.stdin.read()
+    else:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    out = []
+    for m in re.finditer(r"Symbol not found:\s*([A-Za-z0-9_$.]+)", text):
+        sym = m.group(1).strip()
+        if sym and sym not in out:
+            out.append(sym)
+    built = re.search(r"built for iOS ([0-9.]+)", text)
+    return out, (built.group(1) if built else None)
+
+
 def fix_ipa(args):
     ipa = os.path.abspath(args.ipa)
     out = os.path.abspath(args.output)
@@ -591,6 +608,13 @@ def fix_ipa(args):
     patterns = list(args.weak_symbol) if args.weak_symbol else []
     if not args.no_default_weak and not patterns:
         patterns = list(DEFAULT_SYMBOL_PATTERNS)
+    if args.from_crash:
+        found, built = patterns_from_crash(args.from_crash)
+        for s in found:
+            if s not in patterns and not any(pat in s for pat in patterns):
+                patterns.append(s)
+        if built:
+            print("崩溃日志显示该包是为 iOS %s 构建的，缺失符号 %d 个" % (built, len(found)))
 
     log_lines = []
 
@@ -728,6 +752,8 @@ def main(argv=None):
     p.add_argument("--minos", default="17.0", help="目标最低系统版本，默认 17.0")
     p.add_argument("--weak-symbol", action="append", metavar="PATTERN",
                    help="额外要弱化的符号子串，可多次使用；默认 MTL4")
+    p.add_argument("--from-crash", metavar="FILE",
+                   help="直接从 .ips/崩溃日志读取缺失符号（- 表示 stdin）")
     p.add_argument("--no-default-weak", action="store_true",
                    help="不使用默认 MTL4 规则")
     p.add_argument("--sign", choices=["auto", "none", "ldid", "codesign"], default="auto",
