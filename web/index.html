@@ -197,6 +197,14 @@ go.addEventListener("click", async () => {
   }
 });
 
+try {
+  new DecompressionStream("deflate-raw");
+  new CompressionStream("deflate-raw");
+} catch (e) {
+  go.disabled = true;
+  state.innerHTML = '<span class="warn">当前浏览器不支持 deflate-raw（需要 Safari 16.4+ / iOS 16.4+）</span>';
+}
+
 save.addEventListener("click", () => {
   if (!resultUrl) return;
   const a = document.createElement("a");
