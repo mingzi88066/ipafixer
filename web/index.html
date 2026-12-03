@@ -282,6 +282,14 @@ save.addEventListener("click", () => {
   document.body.appendChild(a);
   a.click();
   a.remove();
+  // 输出包几十上百 MB，Safari 会一直把它扣在内存里，导致「文件存到本地了但内存没还」。
+  // 下载触发 8 秒后主动释放 blob，并提示关页。
+  setTimeout(() => {
+    if (!resultUrl) return;
+    URL.revokeObjectURL(resultUrl);
+    resultUrl = null;
+    state.innerHTML = '<span class="ok">已释放内存</span>：文件已存到「下载」，现在可以关掉本页再去安装。';
+  }, 8000);
 });
 </script>
 </body>
