@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>IPA Fixer · 低版本启动修复</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --card: #14181d;
+    --line: #232a32;
+    --fg: #e8ecf1;
+    --dim: #8b97a5;
+    --accent: #4c8dff;
+    --ok: #3ddc84;
+    --warn: #ffb020;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.55 -apple-system, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+    padding: max(24px, env(safe-area-inset-top)) 18px calc(32px + env(safe-area-inset-bottom));
+    max-width: 720px; margin-inline: auto;
+  }
+  h1 { font-size: 26px; margin: 8px 0 6px; letter-spacing: -0.02em; }
+  .sub { color: var(--dim); font-size: 14px; margin-bottom: 22px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px; margin-bottom: 14px;
+  }
+  .drop {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    border: 1.5px dashed #2c353f; border-radius: 14px; padding: 28px 16px;
+    border-color: #2c353f; cursor: pointer; text-align: center;
+  }
+  .drop.on { border-color: var(--accent); background: rgba(76,141,255,.06); }
+  .drop b { font-size: 17px; }
+  .drop span { color: var(--dim); font-size: 13px; }
+  input[type=file] { display: none; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+  label { color: var(--dim); font-size: 14px; }
+  select, input[type=text] {
+    flex: 1; background: #0f1317; color: var(--fg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font-size: 15px; appearance: none;
+  }
+  button {
+    width: 100%; margin-top: 16px; padding: 15px; border: 0; border-radius: 12px;
+    background: var(--accent); color: #fff; font-size: 17px; font-weight: 600;
+  }
+  button:disabled { opacity: .45; }
+  button.ghost { background: #1c232b; color: var(--fg); margin-top: 10px; }
+  #log {
+    background: #07090b; border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #b8c4d2; max-height: 260px; overflow: auto; white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .bar { height: 6px; background: #1a2027; border-radius: 99px; overflow: hidden; margin: 16px 0 10px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+  .hint { color: var(--dim); font-size: 13px; margin-top: 14px; }
+  .ok { color: var(--ok); }
+  .warn { color: var(--warn); }
+  .hide { display: none; }
+  .tag { display: inline-block; font-size: 12px; color: var(--dim); border: 1px solid var(--line);
+         border-radius: 6px; padding: 1px 6px; margin-right: 6px; }
+</style>
+</head>
+<body>
+  <h1>IPA Fixer</h1>
+  <div class="sub">把「为 iOS 26 构建、在 17 上 dyld 直接 abort」的包降级到可启动：<br>
+    降 <code>minos</code> + 把缺失符号改成弱导入。全部在本地完成，不上传。</div>
+
+  <div class="card">
+    <label class="drop" id="drop">
+      <b>选择 .ipa 文件</b>
+      <span>点这里，或把文件拖进来</span>
+      <input type="file" id="file" accept=".ipa,application/octet-stream,application/zip">
+      <span id="picked" class="hide"></span>
+    </label>
+
+    <div class="row">
+      <label for="minos">目标系统</label>
+      <select id="minos">
+        <option value="17.0" selected>iOS 17.0</option>
+        <option value="16.0">iOS 16.0</option>
+        <option value="15.0">iOS 15.0</option>
+        <option value="14.0">iOS 14.0</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="extra">额外符号</label>
+      <input type="text" id="extra" placeholder="可留空，默认处理 MTL4；多个用逗号分隔">
+    </div>
+
+    <button id="go" disabled>开始修复</button>
+    <button id="save" class="ghost hide">下载修复后的 IPA</button>
+    <div class="bar hide" id="barWrap"><i id="bar"></i></div>
+    <div class="hint" id="state">选择文件后开始。处理期间请保持页面在前台。</div>
+  </div>
+
+  <div class="card hide" id="logCard">
+    <div id="log"></div>
+  </div>
+
+  <div class="hint">
+    <span class="tag">签名</span>本工具只改二进制，不签名。装到越狱设备请用 TrollStore / AppSync / ldid 重签；
+    未签名包直接装会被 AMFI 拒绝。需要签名版就用仓库里的 Python 版在 Mac 上跑 <code>--sign codesign</code>。
+  </div>
+
+<script type="module">
+import { patchIpa } from "./zipfix.js";
+import { parseVersion } from "./macho.js";
+
+const $ = (id) => document.getElementById(id);
+const drop = $("drop"), fileInput = $("file"), go = $("go"), save = $("save");
+const bar = $("bar"), barWrap = $("barWrap"), logEl = $("log"), logCard = $("logCard");
+const state = $("state"), picked = $("picked");
+let currentFile = null, resultUrl = null;
+
+function human(n) {
+  if (n > 1048576) return (n / 1048576).toFixed(1) + " MB";
+  if (n > 1024) return (n / 1024).toFixed(0) + " KB";
+  return n + " B";
+}
+
+function pick(f) {
+  if (!f) return;
+  if (!/\.ipa$/i.test(f.name)) { state.textContent = "请选择 .ipa 文件"; return; }
+  currentFile = f;
+  picked.textContent = `${f.name} · ${human(f.size)}`;
+  picked.classList.remove("hide");
+  go.disabled = false;
+  state.textContent = "已选择，点「开始修复」。";
+  save.classList.add("hide");
+}
+
+drop.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", (e) => pick(e.target.files[0]));
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => {
+  e.preventDefault(); drop.classList.add("on");
+}));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => {
+  e.preventDefault(); drop.classList.remove("on");
+}));
+drop.addEventListener("drop", (e) => pick(e.dataTransfer.files[0]));
+
+function log(line) {
+  logCard.classList.remove("hide");
+  logEl.textContent += line + "\n";
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+go.addEventListener("click", async () => {
+  if (!currentFile) return;
+  go.disabled = true;
+  save.classList.add("hide");
+  logEl.textContent = "";
+  barWrap.classList.remove("hide");
+  bar.style.width = "0%";
+  state.textContent = "解析 zip 结构…";
+
+  const extra = $("extra").value.split(",").map((s) => s.trim()).filter(Boolean);
+  const patterns = ["MTL4", ...extra];
+  const minos = parseVersion($("minos").value);
+
+  try {
+    const t0 = performance.now();
+    const { blob, stats, logs } = await patchIpa(currentFile, {
+      minos, patterns,
+      onProgress: (p, msg) => {
+        bar.style.width = Math.round(p * 100) + "%";
+        if (msg) state.textContent = msg;
+      },
+    });
+    for (const l of logs) log(l);
+    if (resultUrl) URL.revokeObjectURL(resultUrl);
+    resultUrl = URL.createObjectURL(blob);
+    const name = currentFile.name.replace(/\.ipa$/i, "") + "-fixed.ipa";
+    save.dataset.name = name;
+    save.classList.remove("hide");
+    save.disabled = false;
+    bar.style.width = "100%";
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    if (stats.files === 0) {
+      state.innerHTML = `<span class="warn">没找到需要修改的二进制</span>（${secs}s）。这个包可能本来就不是高版本 SDK 编译的。`;
+    } else {
+      state.innerHTML = `<span class="ok">完成</span>：${stats.files} 个二进制，${stats.minos} 处 minos，` +
+        `${stats.weak} 个符号弱化 · ${secs}s · 输出 ${human(blob.size)}`;
+    }
+    log(`\n输出大小 ${human(blob.size)}，用时 ${secs}s`);
+  } catch (err) {
+    state.innerHTML = `<span class="warn">失败</span>：${err.message}`;
+    log("!! " + (err.stack || err.message));
+  } finally {
+    go.disabled = false;
+  }
+});
+
+save.addEventListener("click", () => {
+  if (!resultUrl) return;
+  const a = document.createElement("a");
+  a.href = resultUrl;
+  a.download = save.dataset.name || "fixed.ipa";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+</script>
+</body>
+</html>

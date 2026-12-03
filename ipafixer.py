@@ -349,7 +349,7 @@ class Slice:
                 if any(p in name for p in patterns):
                     if not (imm & BIND_SYMBOL_FLAGS_WEAK_IMPORT):
                         data[start + i] = b | BIND_SYMBOL_FLAGS_WEAK_IMPORT
-                    hits.append(name)
+                        hits.append(name)
                 i = end - start + 1
             elif op == BIND_OPCODE_SET_ADDEND_SLEB:
                 _, n = _sleb(data, start + i + 1)
